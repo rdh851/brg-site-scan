@@ -38,6 +38,18 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check the site lets the scanner in
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+          for u in / /robots.txt /sitemap_index.xml; do
+            code=$(curl -s -A "$UA" -o /tmp/page.html -w '%{http_code}' "https://bestreviewguide.co$u")
+            title=$(grep -o '<title>[^<]*' /tmp/page.html | head -1 | sed 's/<title>//')
+            challenge=$(grep -qiE 'sgcaptcha|sg-captcha|challenge' /tmp/page.html && echo yes || echo no)
+            echo "$u -> HTTP $code, title: ${title:-none}, bot challenge: $challenge, bytes: $(wc -c < /tmp/page.html)"
+            echo "- \`$u\` HTTP $code, bot challenge: $challenge" >> "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Scan https://bestreviewguide.co
         if: steps.gate.outputs.run == 'true'
         # Reads the sitemap and respects robots.txt (Unlighthouse defaults).
@@ -51,7 +63,7 @@ jobs:
 
       - name: Write plain-language summary
         if: always() && steps.gate.outputs.run == 'true'
-        run: node scripts/summarize.mjs .unlighthouse summary.md && cat summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/summarize.mjs .unlighthouse summary.md && cat summary.md && cat summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save report
         if: always() && steps.gate.outputs.run == 'true'
